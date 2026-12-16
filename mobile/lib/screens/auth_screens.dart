@@ -13,7 +13,7 @@ class _AuthForm extends ConsumerStatefulWidget {
 
 class _AuthFormState extends ConsumerState<_AuthForm> {
   final _key = GlobalKey<FormState>();
-  final _name = TextEditingController(), _email = TextEditingController(), _pw = TextEditingController();
+  final _name = TextEditingController(), _email = TextEditingController(), _pw = TextEditingController(), _adminKey = TextEditingController();
   bool _busy = false, _hide = true;
   String? _error;
 
@@ -23,7 +23,12 @@ class _AuthFormState extends ConsumerState<_AuthForm> {
     try {
       final auth = ref.read(authProvider.notifier);
       if (widget.register) {
-        await auth.register(_name.text.trim(), _email.text.trim(), _pw.text);
+        await auth.register(
+          _name.text.trim(),
+          _email.text.trim(),
+          _pw.text,
+          adminKey: _adminKey.text.trim().isNotEmpty ? _adminKey.text.trim() : null,
+        );
       } else {
         await auth.login(_email.text.trim(), _pw.text);
       }
@@ -37,7 +42,7 @@ class _AuthFormState extends ConsumerState<_AuthForm> {
 
   @override
   void dispose() {
-    _name.dispose(); _email.dispose(); _pw.dispose();
+    _name.dispose(); _email.dispose(); _pw.dispose(); _adminKey.dispose();
     super.dispose();
   }
 
@@ -68,6 +73,16 @@ class _AuthFormState extends ConsumerState<_AuthForm> {
                 decoration: InputDecoration(labelText: 'Password', prefixIcon: const Icon(Icons.lock_outline), suffixIcon: IconButton(tooltip: _hide ? 'Show password' : 'Hide password', icon: Icon(_hide ? Icons.visibility_outlined : Icons.visibility_off_outlined), onPressed: () => setState(() => _hide = !_hide))),
                 validator: (v) => (v == null || v.length < 8) ? 'At least 8 characters' : null,
               ),
+              if (reg) ...[
+                const SizedBox(height: 14),
+                TextFormField(
+                  controller: _adminKey,
+                  decoration: const InputDecoration(
+                    labelText: 'Admin key (optional, for moderators)',
+                    prefixIcon: Icon(Icons.shield_outlined),
+                  ),
+                ),
+              ],
             ]),
           ),
           if (_error != null) ...[

@@ -47,17 +47,22 @@ class Repository {
   Future<AuthResult> login(String email, String password) async {
     try {
       final b = await api.post('/auth/login', {'email': email, 'password': password});
-      return AuthResult(b['token'], b['user']['name'] ?? email);
+      return AuthResult(b['token'], b['user']?['name'] ?? email, role: b['user']?['role'] ?? 'user');
     } on NetworkException {
       _setDemo();
       return AuthResult('demo', email.split('@').first);
     }
   }
 
-  Future<AuthResult> register(String name, String email, String password) async {
+  Future<AuthResult> register(String name, String email, String password, {String? adminKey}) async {
     try {
-      final b = await api.post('/auth/register', {'name': name, 'email': email, 'password': password});
-      return AuthResult(b['token'], b['user']['name'] ?? name);
+      final b = await api.post('/auth/register', {
+        'name': name,
+        'email': email,
+        'password': password,
+        if (adminKey != null && adminKey.isNotEmpty) 'adminKey': adminKey,
+      });
+      return AuthResult(b['token'], b['user']?['name'] ?? name, role: b['user']?['role'] ?? 'user');
     } on NetworkException {
       _setDemo();
       return AuthResult('demo', name);
@@ -119,11 +124,108 @@ class Repository {
   Future<List<Journey>> history() => _try(() async => _list(await api.get('/journeys'), 'journeys', Journey.fromJson), () => List.of(_journeys));
 
   // ---------- Reports ----------
-  Future<List<SafetyReport>> reports() => _try(() async => _list(await api.get('/reports'), 'reports', SafetyReport.fromJson), () => List.of(_reports));
+  Future<List<SafetyReport>> reports({String? category, String? status}) {
+    final query = <String, String>{
+      if (category != null && category != 'all') 'category': category,
+      if (status != null && status != 'all') 'status': status,
+    };
+    return _try(
+      () async => _list(await api.get('/reports', query.isEmpty ? null : query), 'reports', SafetyReport.fromJson),
+      () {
+        var list = List<SafetyReport>.from(_reports);
+        if (category != null && category != 'all') {
+          list = list.where((r) => r.category == category).toList();
+        }
+        if (status != null && status != 'all') {
+          list = list.where((r) => r.status == status).toList();
+        }
+        return list;
+      },
+    );
+  }
 
   Future<void> submitReport(String category, String description, bool approximate, GeoPoint? at) => _try<void>(
-        () async { await api.post('/reports', {'category': category, 'description': description, 'approximateLocation': approximate, if (at != null) 'location': at.toJson()}); },
-        () { _reports.insert(0, SafetyReport(id: 'r${_reports.length + 1}', category: category, description: description, status: 'pending', createdAt: DateTime.now(), expiresAt: DateTime.now().add(const Duration(days: 14)), approximateLocation: approximate)); },
+        () async {
+          await api.post('/reports', {
+            'category': category,
+            'description': description,
+            'approximateLocation': approximate,
+            if (at != null) 'location': at.toJson(),
+          });
+        },
+        () {
+          _reports.insert(
+            0,
+            SafetyReport(
+              id: 'r${_reports.length + 1}',
+              category: category,
+              description: description,
+              status: 'pending',
+              createdAt: DateTime.now(),
+              expiresAt: DateTime.now().add(const Duration(days: 14)),
+              approximateLocation: approximate,
+              latitude: at?.lat,
+              longitude: at?.lng,
+            ),
+          );
+        },
+      );
+
+  Future<void> verifyReport(String id) => _try<void>(
+        () async {
+          await api.patch('/reports/$id/verify');
+        },
+        () {
+          final idx = _reports.indexWhere((r) => r.id == id);
+          if (idx >= 0) {
+            final old = _reports[idx];
+            _reports[idx] = SafetyReport(
+              id: old.id,
+              category: old.category,
+              description: old.description,
+              status: 'verified',
+              createdAt: old.createdAt,
+              expiresAt: old.expiresAt,
+              approximateLocation: old.approximateLocation,
+              latitude: old.latitude,
+              longitude: old.longitude,
+              verifiedAt: DateTime.now(),
+            );
+          }
+        },
+      );
+
+  Future<void> rejectReport(String id, [String? reason]) => _try<void>(
+        () async {
+          await api.patch('/reports/$id/reject', {if (reason != null) 'reason': reason});
+        },
+        () {
+          final idx = _reports.indexWhere((r) => r.id == id);
+          if (idx >= 0) {
+            final old = _reports[idx];
+            _reports[idx] = SafetyReport(
+              id: old.id,
+              category: old.category,
+              description: old.description,
+              status: 'rejected',
+              createdAt: old.createdAt,
+              expiresAt: old.expiresAt,
+              approximateLocation: old.approximateLocation,
+              latitude: old.latitude,
+              longitude: old.longitude,
+              rejectionReason: reason,
+            );
+          }
+        },
+      );
+
+  Future<void> deleteReport(String id) => _try<void>(
+        () async {
+          await api.delete('/reports/$id');
+        },
+        () {
+          _reports.removeWhere((r) => r.id == id);
+        },
       );
 
   // ---------- Notifications ----------

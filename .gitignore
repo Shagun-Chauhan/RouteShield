@@ -35,3 +35,13 @@ key.properties
 .idea/
 .DS_Store
 Thumbs.db
+
+# Node.js
+node_modules/
+dist/
+
+# Environment variables
+.env
+.env.*
+!.env.example
+!.env.template

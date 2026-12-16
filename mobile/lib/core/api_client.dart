@@ -46,5 +46,6 @@ class ApiClient {
 
   Future<dynamic> get(String p, [Map<String, String>? q]) => _send(() => http.get(_u(p, q), headers: _h));
   Future<dynamic> post(String p, Map<String, dynamic> body) => _send(() => http.post(_u(p), headers: _h, body: jsonEncode(body)));
+  Future<dynamic> patch(String p, [Map<String, dynamic>? body]) => _send(() => http.patch(_u(p), headers: _h, body: body != null ? jsonEncode(body) : null));
   Future<dynamic> delete(String p) => _send(() => http.delete(_u(p), headers: _h));
 }

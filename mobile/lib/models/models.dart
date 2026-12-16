@@ -81,16 +81,60 @@ class SafetyReport {
   final String id, category, description, status; // pending|verified|rejected|expired
   final DateTime createdAt, expiresAt;
   final bool approximateLocation;
+  final double? latitude, longitude;
+  final String? reporterId, verifiedBy, rejectionReason, categoryLabel;
+  final DateTime? verifiedAt;
+
   const SafetyReport({
-    required this.id, required this.category, required this.description, required this.status,
-    required this.createdAt, required this.expiresAt, this.approximateLocation = true,
+    required this.id,
+    required this.category,
+    required this.description,
+    required this.status,
+    required this.createdAt,
+    required this.expiresAt,
+    this.approximateLocation = true,
+    this.latitude,
+    this.longitude,
+    this.reporterId,
+    this.verifiedBy,
+    this.rejectionReason,
+    this.categoryLabel,
+    this.verifiedAt,
   });
-  factory SafetyReport.fromJson(Map<String, dynamic> j) => SafetyReport(
-        id: '${j['id'] ?? j['_id']}', category: j['category'] ?? 'hazard', description: j['description'] ?? '',
-        status: j['status'] ?? 'pending', createdAt: _dt(j['createdAt']) ?? DateTime.now(),
-        expiresAt: _dt(j['expiresAt']) ?? DateTime.now().add(const Duration(days: 14)),
-        approximateLocation: j['approximateLocation'] != false,
-      );
+
+  factory SafetyReport.fromJson(Map<String, dynamic> j) {
+    double? lat = (j['latitude'] as num?)?.toDouble();
+    double? lng = (j['longitude'] as num?)?.toDouble();
+    if (lat == null && j['location'] is Map) {
+      final loc = j['location'] as Map;
+      if (loc['lat'] != null) lat = (loc['lat'] as num?)?.toDouble();
+      if (loc['coordinates'] is List && (loc['coordinates'] as List).length >= 2) {
+        lng = (loc['coordinates'][0] as num?)?.toDouble();
+        lat = (loc['coordinates'][1] as num?)?.toDouble();
+      }
+    }
+    if (lng == null && j['location'] is Map) {
+      final loc = j['location'] as Map;
+      if (loc['lng'] != null) lng = (loc['lng'] as num?)?.toDouble();
+    }
+
+    return SafetyReport(
+      id: '${j['id'] ?? j['_id'] ?? ''}',
+      category: j['category'] ?? 'other',
+      description: j['description'] ?? '',
+      status: j['status'] ?? 'pending',
+      createdAt: _dt(j['createdAt']) ?? DateTime.now(),
+      expiresAt: _dt(j['expiresAt']) ?? DateTime.now().add(const Duration(days: 14)),
+      approximateLocation: j['approximateLocation'] != false,
+      latitude: lat,
+      longitude: lng,
+      reporterId: j['userId'] is String ? j['userId'] : (j['userId'] is Map ? '${j['userId']['_id'] ?? j['userId']['id'] ?? ''}' : null),
+      verifiedBy: j['verifiedBy']?.toString(),
+      verifiedAt: _dt(j['verifiedAt']),
+      rejectionReason: j['rejectionReason']?.toString(),
+      categoryLabel: j['categoryLabel']?.toString(),
+    );
+  }
 }
 
 class AppNotification {
@@ -117,5 +161,6 @@ class SafeHaven {
 
 class AuthResult {
   final String token, name;
-  const AuthResult(this.token, this.name);
+  final String role; // 'user' | 'admin'
+  const AuthResult(this.token, this.name, {this.role = 'user'});
 }
