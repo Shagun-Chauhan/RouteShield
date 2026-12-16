@@ -1,3 +1,4 @@
+import 'dart:math' as math;
 import 'package:flutter_riverpod/flutter_riverpod.dart';
 import '../core/api_client.dart';
 import '../models/models.dart';
@@ -30,6 +31,12 @@ class Repository {
     } on NetworkException {
       _setDemo();
       return demo();
+    } on ApiException catch (e) {
+      if (e.status == 502 || e.status == 503) {
+        _setDemo();
+        return demo();
+      }
+      rethrow;
     }
   }
 
@@ -60,7 +67,7 @@ class Repository {
   // ---------- Routes ----------
   Future<List<RouteOption>> fetchRoutes(GeoPoint origin, String destination) => _try(
         () async => _list(await api.get('/routes', {'origin': '${origin.lat},${origin.lng}', 'destination': destination}), 'routes', RouteOption.fromJson),
-        () => _demoRoutes(destination),
+        () => _demoRoutes(origin),
       );
 
   // ---------- Contacts ----------
@@ -123,24 +130,73 @@ class Repository {
   Future<List<AppNotification>> notifications() => _try(() async => _list(await api.get('/notifications'), 'notifications', AppNotification.fromJson), () => List.of(_notifs));
 
   // ---------- Safe havens ----------
-  Future<List<SafeHaven>> safeHavens(GeoPoint at) => _try(
-        () async => _list(await api.get('/places/safe-havens', {'lat': '${at.lat}', 'lng': '${at.lng}'}), 'places', SafeHaven.fromJson),
-        () => const [
-          SafeHaven(name: 'Sample Hospital (demo)', type: 'hospital', location: GeoPoint(18.5230, 73.8590), distanceM: 650, isDemo: true),
-          SafeHaven(name: 'Sample Police Station (demo)', type: 'police', location: GeoPoint(18.5180, 73.8530), distanceM: 1100, isDemo: true),
-        ],
-      );
+  Future<List<SafeHaven>> safeHavens(GeoPoint at) async {
+    final response = await api.get(
+      '/places/safe-havens',
+      {'lat': '${at.lat}', 'lng': '${at.lng}'},
+    );
+    return _list(response, 'places', SafeHaven.fromJson);
+  }
+
+  Future<List<SafeHaven>> safeHavensForRoute(List<GeoPoint> path, {int radiusM = 1500}) {
+    if (path.isEmpty) {
+      throw ArgumentError.value(path, 'path', 'A route path must contain at least one coordinate.');
+    }
+
+    final requestPath = path.length <= 200
+        ? path
+        : List<GeoPoint>.generate(
+            200,
+            (index) => path[((path.length - 1) * index / 199).round()],
+          );
+    return api
+        .post('/places/safe-havens/route', {
+          'path': requestPath.map((point) => point.toJson()).toList(),
+          'radiusM': radiusM,
+        })
+        .then((response) => _list(response, 'places', SafeHaven.fromJson));
+  }
+
+  GeoPoint _offsetPoint(GeoPoint center, double northM, double eastM) {
+    final latitudeRadians = center.lat * math.pi / 180;
+    final longitudeScale = 111320 * math.max(math.cos(latitudeRadians).abs(), 0.000001);
+    return GeoPoint(
+      (center.lat + northM / 111320).clamp(-90.0, 90.0).toDouble(),
+      (center.lng + eastM / longitudeScale).clamp(-180.0, 180.0).toDouble(),
+    );
+  }
 
   // ---------- Demo routes (sample data, labelled) ----------
   SegmentAssessment _seg(String id, String name, String risk, String conf, {int? score, double c = 0.3, List<String> reasons = const [], List<String> missing = const []}) =>
       SegmentAssessment(id: id, name: '$name (demo)', riskLevel: risk, confidenceLevel: conf, riskScore: score, confidence: c, reasons: reasons, missingInformation: missing,
           freshestEvidenceAt: risk == 'unknown' ? null : DateTime.now().subtract(const Duration(days: 3)));
 
-  List<RouteOption> _demoRoutes(String dest) => [
+  List<RouteOption> _demoRoutes(GeoPoint origin) {
+    final destination = _offsetPoint(origin, 5000, 6000);
+    final safetyPath = [
+      origin,
+      _offsetPoint(origin, 1500, 0),
+      _offsetPoint(origin, 3000, 1500),
+      _offsetPoint(origin, 4800, 3000),
+      destination,
+    ];
+    final balancedPath = [
+      origin,
+      _offsetPoint(origin, 2000, 1200),
+      _offsetPoint(origin, 4000, 3000),
+      destination,
+    ];
+    final timePath = [
+      origin,
+      _offsetPoint(origin, 3500, 3000),
+      destination,
+    ];
+
+    return [
         RouteOption(
           id: 'demo-a', label: 'Safety-prioritised', durationMin: 31, extraMin: 7, distanceKm: 9.8, riskLevel: 'low', confidenceLevel: 'medium', recommended: true, isDemo: true,
           explanation: 'DEMO: Sample route that avoids the segment with poor lighting. It adds 7 minutes. Sample data only, not live.',
-          path: const [GeoPoint(18.5286, 73.8744), GeoPoint(18.5240, 73.8680), GeoPoint(18.5204, 73.8600), GeoPoint(18.5170, 73.8540), GeoPoint(18.5120, 73.8480)],
+          path: safetyPath,
           segments: [
             _seg('a1', 'Station Road', 'low', 'medium', score: 12, c: 0.55, reasons: ['Lighting reported as good'], missing: ['Incident records']),
             _seg('a2', 'Main Avenue', 'low', 'medium', score: 18, c: 0.5, missing: ['Community reports']),
@@ -150,7 +206,7 @@ class Repository {
         RouteOption(
           id: 'demo-b', label: 'Balanced', durationMin: 27, extraMin: 3, distanceKm: 8.6, riskLevel: 'moderate', confidenceLevel: 'medium', isDemo: true,
           explanation: 'DEMO: Sample compromise between time and estimated risk. One segment has a sample poor-lighting report.',
-          path: const [GeoPoint(18.5286, 73.8744), GeoPoint(18.5230, 73.8650), GeoPoint(18.5160, 73.8560), GeoPoint(18.5120, 73.8480)],
+          path: balancedPath,
           segments: [
             _seg('b1', 'Station Road', 'low', 'medium', score: 12, c: 0.55),
             _seg('b2', 'River Bypass', 'moderate', 'low', score: 34, c: 0.3, reasons: ['Lighting reported as poor', 'Low evidence confidence: treat this estimate cautiously'], missing: ['Incident records']),
@@ -159,8 +215,9 @@ class Repository {
         RouteOption(
           id: 'demo-c', label: 'Time-prioritised', durationMin: 24, extraMin: 0, distanceKm: 7.9, riskLevel: 'unknown', confidenceLevel: 'low', isDemo: true,
           explanation: 'DEMO: Fastest sample route. Little sample evidence exists, so its risk is unknown, which is not the same as safe.',
-          path: const [GeoPoint(18.5286, 73.8744), GeoPoint(18.5200, 73.8620), GeoPoint(18.5120, 73.8480)],
+          path: timePath,
           segments: [_seg('c1', 'Highway Link', 'unknown', 'low', missing: ['Lighting information', 'Road condition information', 'Incident records', 'Community reports'], reasons: ['No evidence available: risk cannot be estimated (this does not mean the road is safe)'])],
         ),
-      ];
+    ];
+  }
 }

@@ -4,7 +4,9 @@
   "private": true,
   "scripts": {
     "build": "tsc",
-    "test": "jest"
+    "test": "jest --runInBand",
+    "start": "node dist/server.js",
+    "dev": "npm run build && npm start"
   },
   "jest": {
     "preset": "ts-jest",
@@ -14,10 +16,19 @@
     ]
   },
   "devDependencies": {
+    "@types/cors": "^2.8.19",
+    "@types/express": "^5.0.6",
     "@types/jest": "^30.0.0",
-    "@types/node": "^26.6.6",
+    "@types/node": "^26.6.11",
+    "@types/pg": "^8.23.1",
     "jest": "^30.5.2",
     "ts-jest": "^29.4.15",
     "typescript": "^5.6.3"
+  },
+  "dependencies": {
+    "cors": "^2.8.6",
+    "dotenv": "^18.0.10",
+    "express": "^5.3.0",
+    "pg": "^8.23.1"
   }
 }

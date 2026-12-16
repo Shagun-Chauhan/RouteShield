@@ -20,21 +20,39 @@ class _HavensState extends ConsumerState<HavensScreen> {
   @override
   Widget build(BuildContext context) {
     final async = ref.watch(havensProvider);
+    final route = ref.watch(selectedRouteProvider);
+    final alongRoute = route != null && route.path.length > 1;
     return PageScaffold(
       title: 'Safe Havens',
       child: async.when(
-        loading: () => const LoadingView(message: 'Finding places near you...'),
+        loading: () => LoadingView(
+          message: alongRoute
+              ? 'Finding places along your selected route...'
+              : 'Finding places near you...',
+        ),
         error: (e, _) => ErrorView(e, onRetry: () => ref.invalidate(havensProvider)),
         data: (all) {
           final list = _filter == 'all' ? all : all.where((h) => h.type == _filter).toList();
           return ListView(padding: pagePadding, children: [
-            const DemoBanner(),
+            Text(
+              alongRoute
+                  ? 'Along your selected route'
+                  : 'Near your current location',
+              style: Theme.of(context).textTheme.bodyMedium,
+            ),
+            const SizedBox(height: 10),
             Wrap(spacing: 8, children: [
               for (final f in const [('all', 'All'), ('hospital', 'Hospitals'), ('police', 'Police'), ('public', 'Public')])
                 ChoiceChip(label: Text(f.$2), selected: _filter == f.$1, onSelected: (_) => setState(() => _filter = f.$1)),
             ]),
             const SizedBox(height: 12),
-            if (list.isEmpty) const EmptyView(icon: Icons.location_off_outlined, title: 'Nothing found', message: 'No places of this type were returned near you.'),
+            if (list.isEmpty) EmptyView(
+              icon: Icons.location_off_outlined,
+              title: 'Nothing found',
+              message: alongRoute
+                  ? 'No places of this type were returned along your selected route.'
+                  : 'No places of this type were returned near your current location.',
+            ),
             for (final SafeHaven h in list)
               RsCard(
                 child: Column(crossAxisAlignment: CrossAxisAlignment.start, children: [
@@ -44,7 +62,7 @@ class _HavensState extends ConsumerState<HavensScreen> {
                     Expanded(child: Text(h.name, style: const TextStyle(fontWeight: FontWeight.w800, fontSize: 16))),
                   ]),
                   const SizedBox(height: 6),
-                  Text('${_dist(h.distanceM)} away'),
+                  Text('${_dist(h.distanceM)} ${alongRoute ? 'from route' : 'away'}'),
                   Text(h.openNow == null ? 'Opening hours unavailable' : (h.openNow! ? 'Open now' : 'Closed now') + (h.hours != null ? ' (${h.hours})' : '')),
                   if (h.isDemo) const Text('Demo place, not a real listing', style: TextStyle(fontWeight: FontWeight.w600)),
                   const SizedBox(height: 10),

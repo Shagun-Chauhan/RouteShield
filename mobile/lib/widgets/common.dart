@@ -149,7 +149,7 @@ class DemoBanner extends ConsumerWidget {
       child: const Row(crossAxisAlignment: CrossAxisAlignment.start, children: [
         Icon(Icons.science_outlined, color: RS.amberText, size: 20),
         SizedBox(width: 10),
-        Expanded(child: Text('DEMO MODE: the server is not connected. Routes, reports and places are sample data, not live information.', style: TextStyle(color: RS.amberText, fontWeight: FontWeight.w600, fontSize: 13))),
+        Expanded(child: Text('DEMO MODE: some app data, such as routes, is sample-only. Safe Haven results are live; if the provider is unavailable, sample places are not shown.', style: TextStyle(color: RS.amberText, fontWeight: FontWeight.w600, fontSize: 13))),
       ]),
     );
   }

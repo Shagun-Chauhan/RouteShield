@@ -1,6 +1,5 @@
 import 'dart:async';
 import 'dart:convert';
-import 'dart:io';
 import 'package:http/http.dart' as http;
 import 'config.dart';
 
@@ -30,14 +29,18 @@ class ApiClient {
       final body = r.body.isEmpty ? null : jsonDecode(r.body);
       if (r.statusCode >= 200 && r.statusCode < 300) return body;
       throw ApiException(r.statusCode, body is Map && body['error'] != null ? '${body['error']}' : 'Request failed (${r.statusCode})');
-    } on SocketException {
-      throw NetworkException();
     } on TimeoutException {
       throw NetworkException('The server took too long to respond');
     } on http.ClientException {
       throw NetworkException();
     } on FormatException {
       throw ApiException(500, 'Unexpected server response');
+    } catch (e) {
+      if (e is ApiException || e is NetworkException) rethrow;
+      if (e.runtimeType.toString().contains('SocketException')) {
+        throw NetworkException();
+      }
+      rethrow;
     }
   }
 

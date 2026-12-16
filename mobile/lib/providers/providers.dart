@@ -3,7 +3,6 @@ import 'package:flutter/material.dart';
 import 'package:flutter_riverpod/flutter_riverpod.dart';
 import 'package:shared_preferences/shared_preferences.dart';
 import '../core/api_client.dart';
-import '../core/config.dart';
 import '../data/repository.dart';
 import '../models/models.dart';
 import '../services/location_service.dart';
@@ -59,17 +58,29 @@ final callerNameProvider = StateProvider<String>((ref) => ref.read(sharedPrefsPr
 final checkInMinutesProvider = StateProvider<int>((ref) => ref.read(sharedPrefsProvider).getInt('checkin') ?? 15);
 
 // ---------- Data ----------
+final currentLocationProvider = FutureProvider.autoDispose<GeoPoint?>((ref) => LocationService.current());
 final routesProvider = FutureProvider.autoDispose.family<List<RouteOption>, String>((ref, dest) async {
-  final origin = await LocationService.current();
-  return ref.read(repositoryProvider).fetchRoutes(origin ?? AppConfig.defaultCenter, dest);
+  final origin = await ref.watch(currentLocationProvider.future);
+  if (origin == null) {
+    throw StateError('Current location is unavailable. Enable location services to plan a route.');
+  }
+  return ref.read(repositoryProvider).fetchRoutes(origin, dest);
 });
 final contactsProvider = FutureProvider.autoDispose<List<TrustedContact>>((ref) => ref.read(repositoryProvider).contacts());
 final reportsProvider = FutureProvider.autoDispose<List<SafetyReport>>((ref) => ref.read(repositoryProvider).reports());
 final historyProvider = FutureProvider.autoDispose<List<Journey>>((ref) => ref.read(repositoryProvider).history());
 final notificationsProvider = FutureProvider.autoDispose<List<AppNotification>>((ref) => ref.read(repositoryProvider).notifications());
 final havensProvider = FutureProvider.autoDispose<List<SafeHaven>>((ref) async {
-  final at = await LocationService.current();
-  return ref.read(repositoryProvider).safeHavens(at ?? AppConfig.defaultCenter);
+  final route = ref.watch(selectedRouteProvider);
+  if (route != null && route.path.length > 1) {
+    return ref.read(repositoryProvider).safeHavensForRoute(route.path);
+  }
+
+  final at = await ref.watch(currentLocationProvider.future);
+  if (at == null) {
+    throw StateError('Current location is unavailable. Enable location services or select a route to find Safe Havens.');
+  }
+  return ref.read(repositoryProvider).safeHavens(at);
 });
 
 // ---------- Journey state ----------
