@@ -21,6 +21,10 @@ env/
 build/
 coverage/
 
+# Node.js
+node_modules/
+backend/dist/
+
 # Android local configuration and signing keys
 local.properties
 key.properties

@@ -13,6 +13,9 @@ Base: /api. Auth: `Authorization: Bearer <jwt>`. Errors: `{ "error": "message" }
 | GET/POST /reports | category,description,approximateLocation,location | { reports:[...] } |
 | GET /notifications | | { notifications:[...] } |
 | GET /places/safe-havens | lat,lng | { places:[{name,type,location:{lat,lng},distanceM,openNow?,hours?}] } |
+| POST /places/safe-havens/route | path: 1-200 [{lat,lng}] points, radiusM?: 100-10000 (default 1500) | { places:[{name,type,location:{lat,lng},distanceM,openNow?,hours?}] } |
+
+Safe Haven lookups use the supplied coordinates and OpenStreetMap data; they are not restricted to a city. For route lookups, `distanceM` is distance from the route path (not from the user's current location). Invalid coordinates, paths, or radii return HTTP 400 with `{ "error": "message" }`.
 
 RouteOption: id,label,durationMin,extraMin,distanceKm,riskLevel(low|moderate|high|unknown),confidenceLevel(low|medium|high),recommended,explanation,path:[{lat,lng}],segments:[SegmentAssessment].
 SegmentAssessment = output of backend/src/services/safetyEngine.ts plus id,name.
